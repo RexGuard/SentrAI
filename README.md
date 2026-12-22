@@ -256,16 +256,6 @@ Tests: after a first `./run.sh`, run `cd core && .venv/bin/python -m pytest -q` 
 - 🗺️ **[Roadmap](https://rexguard.github.io/SentrAI/ROADMAP.html)**: 9 phases from the MVP to a pilot.
 - 📚 [Sources](https://github.com/RexGuard/SentrAI/blob/main/mvp/research/SOURCES.md) for the facts and figures we quote.
 
-## Team
-
-The people building SentrAI:
-
-| Member | Role |
-| --- | --- |
-| Erick Sientaro | Developer |
-| Ishmail | CEO |
-| Hozen | Notetaker |
-
 ## Status
 
 Working prototype, tested on Windows and on Ubuntu servers, with agents for Linux and Windows (no macOS agent
