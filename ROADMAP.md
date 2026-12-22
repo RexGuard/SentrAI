@@ -214,11 +214,11 @@ temporary fix, and write the evidence report.
 | 8.1 | Threat model of SentrAI | What if core, an agent or the dashboard is compromised? Least privilege for agents, secret storage, signed updates. | 2 | Erick |
 | 8.2 | Installer | Single command install (Docker Compose and a Windows installer); onboarding wizard for assets, contacts and thresholds. | 4 | Erick |
 | 8.3 | Multi-tenant option | One SentrAI serving several small organizations (for an MSP), with strict tenant isolation. | 5 | Erick |
-| 8.4 | Independent pentest and SBOM | External test of SentrAI; software bill of materials; dependency pinning. | 2 + vendor | Erick, Ishmail |
-| 8.5 | Pilot | One Singapore private education institution or SME, read-only first (monitor + alerts), containment enabled only after 2 weeks of tuning. | 5 | Ishmail |
-| 8.6 | Pricing and packaging | Per-endpoint or per-organization pricing aimed below one security hire; compare with MDR services. | 1 | Ishmail |
-| 8.7 | Documentation site | Setup, admin, operator and auditor guides on GitHub Pages. | 1 | Hozen |
-| 8.8 | Compliance mapping | Map features to PDPA obligations and CSA's Cyber Essentials / Cyber Trust marks for the sales story. **[CHECK]** requirements against CSA. | 1 | Hozen |
+| 8.4 | Independent pentest and SBOM | External test of SentrAI; software bill of materials; dependency pinning. | 2 + vendor | Erick |
+| 8.5 | Pilot | One Singapore private education institution or SME, read-only first (monitor + alerts), containment enabled only after 2 weeks of tuning. | 5 | Erick |
+| 8.6 | Pricing and packaging | Per-endpoint or per-organization pricing aimed below one security hire; compare with MDR services. | 1 | Erick |
+| 8.7 | Documentation site | Setup, admin, operator and auditor guides on GitHub Pages. | 1 | Erick |
+| 8.8 | Compliance mapping | Map features to PDPA obligations and CSA's Cyber Essentials / Cyber Trust marks for the sales story. **[CHECK]** requirements against CSA. | 1 | Erick |
 
 **Done when:** the pilot runs for 30 days with agreed accuracy and response-time targets, and the pentest has no open high-severity findings.
 
@@ -250,12 +250,8 @@ temporary fix, and write the evidence report.
 
 ---
 
-## Team owners
+## Who builds it
 
-| Member | Owns |
-| --- | --- |
-| **Erick Sientaro** (Developer) | Phases 1–7 build, 8.1–8.4 |
-| **Ishmail** (CEO) | Pilot, pricing, partner and customer conversations, competitor comparison |
-| **Hozen** (Notetaker) | Docs site, compliance mapping, meeting notes, keeping this roadmap current |
+SentrAI is a solo personal project: Erick Sientaro builds and runs every phase.
 
 *Last updated: 28 Sep 2026.*
