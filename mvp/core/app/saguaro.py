@@ -49,6 +49,7 @@ from .integrity import IntegrityGuard
 from .netlogs import enrich
 from .responders import Responder, Responders, SimulatedResponder, WebhookResponder
 from .risk import SEVERITY, band, band_rank, inaction_penalty, risk_index
+from .decoys import Decoys
 from .rules import TRIPWIRE_REASONS, TRIPWIRE_SOURCES, RulesEngine
 from .state import StateStore
 from .waves import Waves, wave_points
@@ -280,7 +281,8 @@ class Saguaro(Agent):
                                  ssh_count=s.ssh_brute_force_count, ssh_window_s=s.ssh_brute_force_window_s,
                                  scan_4xx_count=s.web_scan_4xx_count, scan_window_s=s.web_scan_window_s,
                                  slow_count=s.slow_brute_force_count, slow_window_s=s.slow_brute_force_window_s,
-                                 ssh_slow_count=s.ssh_slow_brute_force_count)
+                                 ssh_slow_count=s.ssh_slow_brute_force_count,
+                                 decoys=Decoys(sentrai_paths.path("core.decoys", Path(s.db_path).parent, migrate=False)))
         # The three parts: events arrive from collectors via POST /events, the classifier
         # chain labels them, and the responders carry out approved containment. Extensions
         # (app/extensions.py) add classifier steps and responders to both while the core runs.
@@ -559,7 +561,8 @@ class Saguaro(Agent):
     def _trusted(self, ev: dict[str, Any]) -> bool:
         """A line from a known-good address (TRUSTED_IPS). A decoy touch is never trusted."""
         return (bool(self.settings.trusted_ips) and ev.get("source") not in TRIPWIRE_SOURCES
-                and protect.matches(ev.get("src_ip"), self.settings.trusted_ips))
+                and protect.matches(ev.get("src_ip"), self.settings.trusted_ips)
+                and self.rules.decoy_hit(str(ev.get("raw") or "")) is None)
 
     def _trim_events(self, limit: int = 20000) -> None:
         while len(self.events) > limit:

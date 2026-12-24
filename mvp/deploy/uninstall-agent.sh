@@ -71,7 +71,7 @@ if [ "$PANEL" = 0 ] && [ -f "$MVP/lab/agent/agent.py" ]; then rm -rf "$PREFIX"; 
 [ "$PANEL" = 1 ] || rm -f /usr/local/sbin/sentrai-update  # the panel's own install still uses it
 
 if [ "$PURGE" = 1 ]; then
-    rm -rf "$STATE"
+    rm -rf "$STATE" /var/lib/backup-notes  # the agent's folder and its decoy folder (agent/baits.py)
     rm -f "$ENV_FILE" /etc/sentrai/panel-ca.pem
     if [ "$PANEL" = 0 ]; then
         rm -rf /etc/sentrai/update.env /var/backups/sentrai

@@ -75,6 +75,26 @@ about every 30 minutes and keeps a copy for when the panel is out of reach. It g
 
 Only fingerprints and short names are kept and sent. No file ever leaves a machine.
 
+## Decoys: bait logins for an intruder to try
+
+An intruder who gets into a machine looks for passwords. `sudo sentrai decoys plant HOST` has that
+machine's agent write a file of fake old logins, `/var/lib/backup-notes/old-server-logins.txt`: two
+decoy account names with passwords, an API key and a "backup export" link. The agent makes them up
+itself (never the name of a real account on the machine), nothing is created anywhere, and the panel
+only learns what they are. From then on the panel checks every log line from every machine:
+
+- an SSH, database or other sign-in with a decoy account name opens a certain incident;
+- the decoy API key or link anywhere in a line (a web request, an app log) opens a certain incident
+  that says someone read the file;
+- a decoy from one machine used against another is named as such: the incident says where the bait
+  was planted, which is how movement between machines shows up;
+- the file watch raises a critical find when the bait file is changed or deleted.
+
+A decoy is never skipped for a trusted address (`TRUSTED_IPS`) or a known administrator. Reading the
+file alone is not reported, because backups read every file every night; using what is in it is.
+Decoys you plant yourself, such as a fake admin account in a web app, are added with
+`sudo sentrai decoys add --account NAME --note WHERE` (or `--secret TEXT`). See [the command line](cli.html#decoys-bait-logins-nobody-real-uses).
+
 ## Use ClamAV as well
 
 ClamAV is free and has millions of signatures that it keeps up to date itself. When it is installed
@@ -98,6 +118,7 @@ In `/etc/sentrai/agent.env` (then `sudo systemctl restart sentrai-agent`):
 | `SENTRAI_WATCH_FILES` | | more important files or folders to watch (separated by `:`, `;` on Windows) |
 | `SENTRAI_WATCH_IMPORTANT` | `on` | `off` stops watching the built-in list of important files |
 | `SENTRAI_DECOYS` | `off` | `on` places a decoy file, `0000-sentrai-decoy-do-not-open.txt`, in each watched folder (on Linux the folder needs `ReadWritePaths` as for quarantine). Not for a website's public folder: visitors could see it |
+| `SENTRAI_BAIT_PATHS` | `/var/lib/backup-notes/old-server-logins.txt` | where `sentrai decoys plant` writes the bait file (comma-separated, up to 6; `off` for none). On Linux another folder needs a `ReadWritePaths` drop-in for `sentrai-agent`. A file already there is never replaced |
 | `SENTRAI_RANSOM_BURST` | `20` | how many scrambled or renamed files in one look raise the ransomware alarm |
 | `SENTRAI_CLAMAV` | `auto` | `off`, or the path to `clamdscan` / `clamscan` |
 

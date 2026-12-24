@@ -116,6 +116,22 @@ sudo sentrai signatures remove 9f86d0...0a08            # a false alarm
 A file locked away on any machine joins the fingerprint list by itself, so the same file is flagged
 on every other machine within about 30 minutes.
 
+## Decoys: bait logins nobody real uses
+
+Each machine's agent can plant a file of fake old logins (two decoy account names, an API key and a
+"backup export" link it makes up itself) in `/var/lib/backup-notes/old-server-logins.txt`. The panel
+then checks every log line from every machine for them: a sign-in with a decoy name, or the decoy key
+or link in any request, is an intruder who read the file. See [Decoys](antivirus.html#decoys-bait-logins-for-an-intruder-to-try).
+
+```bash
+sudo sentrai decoys plant web-02                         # the agent writes the bait file and reports the decoys
+sudo sentrai decoys list                                # every machine's decoys (secrets masked) and where the files are
+sudo sentrai decoys add --account billing_admin2 --note "fake admin in the shop"     # one you planted yourself
+sudo sentrai decoys add --secret canary_8f3e1a2b9c7d6e5f --note "private repo .env"
+sudo sentrai decoys forget d-1a2b3c4d                   # stop watching for one added by hand
+sudo sentrai decoys remove web-02                        # delete the bait file and forget its decoys
+```
+
 ## Website check: the company's own websites, from the outside
 
 Sentry can look at the company's website the way a stranger online would (certificate, security settings,

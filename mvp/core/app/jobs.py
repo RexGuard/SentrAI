@@ -15,6 +15,10 @@ Blocking on / off switches the machine between really changing its firewall and 
 command (the dry run every new agent starts in). The agent keeps that choice next to its key; a later
 --enforce or --dry-run given to the installer on the machine wins again.
 
+Planting decoys carries nothing either: the agent writes its bait file where that machine's own settings
+say (SENTRAI_BAIT_PATHS there), makes up the decoy names and secrets itself and reports them back, so a
+panel that is broken into cannot use this job to write a file of its choosing (decoys.py, agent baits.py).
+
 A package update names only a finding id from that machine's own last dependency scan (and an undo
 only the update's id): the agent looks up the package, place and fixed version itself, so the panel
 cannot make a machine install anything that scan did not find.
@@ -37,7 +41,8 @@ from typing import Any
 KINDS = {"threat_scan": "Threat scan", "backup": "Backup", "dep_scan": "Dependency scan",
          "dep_update": "Package update", "dep_rollback": "Package update undo",
          "quarantine": "Quarantine", "restore": "Quarantine undo",
-         "blocking_on": "Turn real blocking on", "blocking_off": "Back to a dry run"}
+         "blocking_on": "Turn real blocking on", "blocking_off": "Back to a dry run",
+         "decoys_plant": "Plant decoys", "decoys_remove": "Take decoys away"}
 PARAM = {"dep_update": ("finding", re.compile(r"^[0-9a-f]{16}$")),
          "dep_rollback": ("update", re.compile(r"^u-[0-9a-f]{8}$")),
          "quarantine": ("finding", re.compile(r"^[0-9a-f]{16}$")),   # a finding id from the machine's own list
@@ -198,6 +203,14 @@ def clean_blocking(result: dict[str, Any]) -> dict[str, Any]:
     return {"enforce": bool(result.get("enforce"))}
 
 
+def clean_decoys(result: dict[str, Any]) -> dict[str, Any]:
+    """Planting reports the decoys it made up and where the bait went; taking them away, the files removed.
+    The secrets stay in the job only until the panel has stored them (main.py masks them right after)."""
+    from .decoys import clean_kit
+    kit = clean_kit(result)
+    return {**kit, "removed": [str(f)[:300] for f in result.get("removed") or []][:20]}
+
+
 def clean_scan(result: dict[str, Any]) -> dict[str, Any]:
     """Keep only what the panel shows from a machine's threat scan (the agent already hides homes
     and masks secrets; this drops anything else it might send)."""
@@ -292,6 +305,12 @@ def summary(job: dict[str, Any]) -> str:
         return f"{r.get('path')} locked away ({r.get('id')}); undo: restore {r.get('id')}"
     if job["kind"] == "restore":
         return f"{r.get('path')} put back from quarantine"
+    if job["kind"] == "decoys_plant":
+        return (f"{len(r.get('users') or [])} decoy account(s) and {len(r.get('secrets') or [])} secret(s) in "
+                + (", ".join(r.get("files") or []) or "no file")
+                + (f"; skipped {', '.join(r['skipped'])} (already there, not SentrAI's)" if r.get("skipped") else ""))
+    if job["kind"] == "decoys_remove":
+        return f"removed {', '.join(r.get('removed') or []) or 'nothing (no bait file left)'}"
     if job["kind"] == "threat_scan":
         if r.get("note") and not r.get("files_checked"):
             return r["note"]

@@ -97,6 +97,9 @@ for g in adm systemd-journal; do
 done
 [ -d /var/lib/sentrai ] || install -d -m 0755 /var/lib/sentrai  # a panel on this machine keeps its own mode
 install -d -o "$SVC_USER" -g "$SVC_USER" -m 0700 "$STATE" "$STATE/logs"
+# Where "sentrai decoys plant HOST" writes its bait file of fake old logins (agent/baits.py). A plain name, so
+# an intruder going through the machine finds it; the service may write here and in its own folder only.
+install -d -o "$SVC_USER" -g "$SVC_USER" -m 0700 /var/lib/backup-notes
 install -d -m 0750 -o root -g "$SVC_USER" /etc/sentrai
 
 # --- code and venv: only what the agent runs (lab/ without its tests, plus the core's firewall module) ---

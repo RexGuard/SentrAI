@@ -364,6 +364,55 @@ Takes fingerprints off the list (a false alarm), or every one from one source.
 
 **Returns**: `{"removed": 1, "version": 9}`. Written to the audit trail (`signatures_removed`).
 
+## Decoys on real machines
+
+Bait accounts and secrets that no real person uses, so one use is an intruder. An agent plants them
+in a file of fake old logins on its machine (job `decoys_plant`, see
+[`POST /fleet/jobs`](fleet.html#post-fleetjobs)), making up the names and secrets itself; the panel
+then checks every log line from every machine for them. An SSH or database sign-in with a decoy
+account opens a `brute_force` incident, and a decoy secret in any line (a request to the bait "backup
+export" link, the bait API key) a `data_exfiltration` incident. Both are tripwires: certain, never
+skipped for a trusted address, and the reason names the machine and file the bait came from. A
+change to or deletion of the bait file is a critical find of that machine's file watch. Secrets are
+always shown masked (`rk_l…a1a1`).
+
+### `GET /decoys`
+
+**Returns** the decoys planted on each machine and those added by hand:
+
+```json
+{"machines": [{"host": "node-a", "users": ["db_migrate17", "svc_backup42"], "secrets": ["rk_l…a1a1", "f0e1…5a4b"],
+               "files": ["/root/notes/old-server-logins.txt"], "skipped": [], "planted_at": "2026-12-24T07:00:00+00:00",
+               "by": "erick"}],
+ "manual": [{"id": "d-1a2b3c4d", "kind": "secret", "value": "cana…9999", "note": "private repo .env",
+             "added_at": "2026-12-24T07:05:00+00:00", "by": "erick"}],
+ "watching": 5}
+```
+
+### `POST /decoys`
+
+Adds a decoy planted by hand somewhere the agent cannot reach, such as a fake admin in a web app or a
+canary key in a private repository.
+
+**Body**
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `kind` | string | `account` (4 to 32 letters, digits, `_ . -`) or `secret` (16 to 96 letters, digits, `_ -`) |
+| `value` | string | the decoy itself |
+| `note` | string | where it was planted, shown in the alert |
+| `operator` | string | who adds it |
+
+**Returns** the decoy, its secret masked. Written to the audit trail (`decoy_added`).
+
+**Errors**: `400` for a name every bot tries (`admin`, `root`, `backup`...), a malformed value, or one already watched.
+
+### `POST /decoys/remove`
+
+Stops watching for decoys added by hand. Planted ones go with the `decoys_remove` job.
+
+**Body**: `{"ids": ["d-1a2b3c4d"], "operator": "erick"}`. **Returns**: `{"removed": 1}` (audit: `decoy_removed`).
+
 ## Back up and restore
 
 A backup copies the folders in `backup.paths` of the system profile (or `SENTRAI_BACKUP_PATHS`) and

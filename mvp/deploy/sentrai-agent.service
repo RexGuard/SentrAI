@@ -16,7 +16,7 @@ Environment=HOME=/var/lib/sentrai/agent PYTHONUNBUFFERED=1 PYTHONUTF8=1 PYTHONIO
 Restart=on-failure
 RestartSec=10
 # Least privilege: reads logs through the log groups, changes only the firewall (CAP_NET_ADMIN)
-# and writes only its own folder (the machine key, read positions, blocks in force).
+# and writes only its own folder (the machine key, read positions, blocks in force) and the decoy folder.
 NoNewPrivileges=yes
 PrivateTmp=yes
 PrivateDevices=yes
@@ -40,7 +40,7 @@ SupplementaryGroups=@LOGGROUPS@
 AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
-ReadWritePaths=/var/lib/sentrai/agent -/run/xtables.lock
+ReadWritePaths=/var/lib/sentrai/agent -/var/lib/backup-notes -/run/xtables.lock
 
 [Install]
 WantedBy=multi-user.target

@@ -43,7 +43,7 @@ from app import clamav, depscan, procscan, signatures, threatscan  # noqa: E402 
 from app import sealed  # noqa: E402
 from app.backups import BackupWatch  # noqa: E402
 import sentrai_paths  # noqa: E402  (mvp/, put on the path by app/__init__.py)
-from agent import quarantine  # noqa: E402
+from agent import baits, quarantine  # noqa: E402
 
 JOBS_EVERY_S = 15.0
 COPIES_EVERY_S = 600.0     # how often backup copies are sent and fetched
@@ -363,6 +363,11 @@ def run_job(job: dict[str, Any], data_dir: Path) -> tuple[bool, dict[str, Any] |
             return (True, out, None) if out.get("ok") else (False, None, out.get("error") or out.get("note"))
         if job["kind"] == "dep_scan":
             return True, run_dep_scan(data_dir), None
+        if job["kind"] in ("decoys_plant", "decoys_remove"):
+            try:
+                return True, (baits.plant if job["kind"] == "decoys_plant" else baits.remove)(data_dir), None
+            except RuntimeError as exc:
+                return False, None, str(exc)[:400]
         if job["kind"] in ("dep_update", "dep_rollback"):
             run = run_dep_update if job["kind"] == "dep_update" else run_dep_rollback
             try:
