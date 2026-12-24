@@ -27,6 +27,7 @@ from . import coverage
 from . import lessons as lessons_mod
 from . import auth as auth_cookie
 from . import ui_analytics, ui_approvals, ui_tuning, ui_audit, ui_incidents, ui_limits, ui_machine, ui_machines, ui_overview, ui_report, ui_routing, ui_settings, ui_setup, ui_team, ui_recovery, ui_privacy, ui_risks, ui_feedback, ui_coach, ui_mobile, ui_knowledge, ui_readiness, ui_websites
+from . import decoys as decoys_mod
 from . import websites as websites_mod
 from . import mobile as mobile_mod
 from . import coach as coach_mod
@@ -341,6 +342,19 @@ class OfflineActionIn(BaseModel):
 class ThreatsIn(BaseModel):
     """What a machine's file watch found on its own (lab/agent/watch.py)."""
     findings: list[dict[str, Any]] = Field(default_factory=list, max_length=300)
+
+
+class DecoyIn(BaseModel):
+    """A decoy planted by hand: an account name or a secret, and where it was put (for the alert)."""
+    kind: str = Field(max_length=16)
+    value: str = Field(max_length=96)
+    note: str = Field("", max_length=120)
+    operator: str = Field("operator", max_length=64)
+
+
+class DecoyRemoveIn(BaseModel):
+    ids: list[str] = Field(default_factory=list, max_length=50)
+    operator: str = Field("operator", max_length=64)
 
 
 class SignaturesIn(BaseModel):
@@ -1541,8 +1555,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             clean = {"threat_scan": jobs.clean_scan, "backup": jobs.clean_backup, "dep_scan": jobs.clean_deps,
                      "blocking_on": jobs.clean_blocking, "blocking_off": jobs.clean_blocking,
                      "dep_update": jobs.clean_dep_change, "dep_rollback": jobs.clean_dep_change,
-                     "quarantine": jobs.clean_quarantine, "restore": jobs.clean_quarantine}.get(kind or "")
+                     "quarantine": jobs.clean_quarantine, "restore": jobs.clean_quarantine,
+                     "decoys_plant": jobs.clean_decoys, "decoys_remove": jobs.clean_decoys}.get(kind or "")
             result = clean(body.result) if clean else None
+        planted = None
+        if kind == "decoys_plant" and result is not None and any(
+                j["id"] == body.id and j["status"] == "running" for j in machine_jobs.list(host)):
+            # Stored before the job is, so the full secrets never land in jobs.json: only decoys.json keeps them.
+            by = next(j["requested_by"] for j in machine_jobs.list(host) if j["id"] == body.id)
+            try:
+                planted = core.rules.decoys.record_plant(host, result, by)
+                result["secrets"] = planted["secrets"]
+            except decoys_mod.DecoyError as exc:  # nothing usable came back: say so, watch for nothing new
+                result = {**result, "secrets": [], "note": str(exc)}
         try:
             job = machine_jobs.finish(host, body.id, body.ok, result, body.error)
         except jobs.JobError as exc:
@@ -1558,6 +1583,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "operator": job["requested_by"], "host": host, "file": r.get("path"), "sha256": r.get("sha256"),
                 "quarantine_id": r.get("id"),
                 "summary": f"{job['requested_by']} locked {r.get('path')} away on {host} ({r.get('label')})"})
+        if planted is not None:
+            core.scribe.record(core.name, "decoys_planted", {
+                "operator": job["requested_by"], "host": host, "accounts": planted["users"], "files": planted["files"],
+                "summary": f"{job['requested_by']} planted decoys on {host}: {len(planted['users'])} account(s), "
+                           f"{len(planted['secrets'])} secret(s) in {', '.join(planted['files']) or 'a bait file'}"})
+        if job["status"] == "done" and kind == "decoys_remove":
+            core.rules.decoys.forget(host)
         line = jobs.summary(job)
         core.scribe.record(core.name, "machine_job_done" if job["status"] == "done" else "machine_job_failed", {
             "job": job["id"], "host": host, "kind": kind, "by": job["requested_by"], "new_alerts": new_alerts,
@@ -1642,6 +1674,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "operator": body.operator, "removed": n, "source": body.source,
             "summary": f"{body.operator} took {n} fingerprint(s) off the shared list"})
         return {"removed": n, "version": shared_sigs.version}
+
+    # -- decoys on real machines (decoys.py): bait accounts and secrets nobody real ever uses
+    @app.get("/decoys")
+    def get_decoys() -> dict[str, Any]:
+        """The decoys planted on each machine and the ones added by hand (secrets shown masked)."""
+        return core.rules.decoys.summary()
+
+    @app.post("/decoys")
+    def post_decoy(body: DecoyIn) -> dict[str, Any]:
+        """Add a decoy account name or secret planted by hand somewhere the agent cannot reach."""
+        try:
+            item = core.rules.decoys.add(body.kind, body.value, body.note, body.operator)
+        except decoys_mod.DecoyError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        core.scribe.record(core.name, "decoy_added", {
+            "operator": body.operator, "id": item["id"], "kind": item["kind"], "note": item["note"],
+            "summary": f"{body.operator} added a decoy {item['kind']} ({item['value']})"
+                       + (f": {item['note']}" if item["note"] else "")})
+        return item
+
+    @app.post("/decoys/remove")
+    def post_decoy_remove(body: DecoyRemoveIn) -> dict[str, Any]:
+        """Stop watching for decoys added by hand (planted ones go with: sentrai decoys remove HOST)."""
+        n = core.rules.decoys.remove(body.ids)
+        core.scribe.record(core.name, "decoy_removed", {
+            "operator": body.operator, "removed": n, "ids": body.ids,
+            "summary": f"{body.operator} stopped watching for {n} decoy(s) added by hand"})
+        return {"removed": n}
 
     @app.post("/fleet/offline-report")
     def post_offline_report(request: Request, body: OfflineReportIn) -> dict[str, Any]:

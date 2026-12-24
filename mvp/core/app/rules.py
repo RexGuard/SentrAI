@@ -108,6 +108,8 @@ SPINE_KINDS: dict[str, tuple[str, str]] = {
     "honeytoken_credential": ("brute_force", "used a planted credential that exists only in a decoy page"),
     "honeytoken_row": ("data_exfiltration", "bait database rows were read (no legitimate query returns them)"),
 }
+# Decoys on real machines (decoys.py): what a use of each kind is filed under.
+DECOY_CATEGORY = {"account": "brute_force", "secret": "data_exfiltration"}
 EXPORT = re.compile(r"/export\b", re.I)
 REFUSED = re.compile(r"/export\S*\s+403\b", re.I)
 ROWS = re.compile(r"\brows?\s*[=:]\s*(\d+)", re.I)
@@ -332,8 +334,10 @@ class RulesEngine:
                  ssh_count: int = 5, ssh_window_s: float = 600.0,
                  scan_4xx_count: int = 10, scan_window_s: float = 120.0, ssh_probe_count: int = 3,
                  slow_count: int = 20, slow_window_s: float = 86400.0, ssh_slow_count: int = 10,
-                 good_bot: "BotCheck | None" = None) -> None:
+                 good_bot: "BotCheck | None" = None, decoys: Any = None) -> None:
         self.good_bot = good_bot or BotCheck()
+        # Decoys planted on real machines (decoys.py): a decoy account or secret in any line is a tripwire.
+        self.decoys = decoys
         self.brute_force_count = brute_force_count
         self.window_s = window_s
         self.export_rows_threshold = export_rows_threshold
@@ -375,6 +379,17 @@ class RulesEngine:
                       self._companions, self._slow, self._svc_failed, self._sudo_failed):
                 d.clear()
 
+    def decoy_hit(self, raw: str, text: str = "") -> RuleHit | None:
+        """A decoy account or secret from a bait file, anywhere in the line: someone read the bait."""
+        if self.decoys is None or not getattr(self.decoys, "active", False):
+            return None
+        found = self.decoys.hit(raw, text)
+        if found is None:
+            return None
+        kind = found[0]
+        category = DECOY_CATEGORY.get(kind, "data_exfiltration")
+        return RuleHit(category, f"Tripwire: {self.decoys.reason(*found)}")
+
     def check(self, event: dict[str, Any], now: float) -> RuleHit | None:
         self._checks += 1
         if self._checks % 2000 == 0:
@@ -393,6 +408,8 @@ class RulesEngine:
         if source in TRIPWIRE_SOURCES and (m := SPINE.match(raw)) and m.group(1) in SPINE_KINDS:
             category, why = SPINE_KINDS[m.group(1)]
             return RuleHit(category, f"Tripwire: {why}")
+        if (hit := self.decoy_hit(raw, text)) is not None:
+            return hit
         if BLOCKED.search(text):
             return RuleHit("benign", "request already refused by SentrAI blocklist (403)")
         ssh = parse_sshd(event)

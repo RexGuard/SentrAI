@@ -15,6 +15,7 @@ changed since the last look, the way an antivirus's real-time shield does:
   (report.docx -> report.docx.locked), within one look; a ransom note appearing; or a decoy file
   touched (SENTRAI_DECOYS=on places one in each watched folder; nobody has a reason to open it).
   The alert says to take the machine off the network and restore from its latest backup.
+* **Bait file of fake old logins** (baits.py, planted from the panel): changed or deleted.
 * **Hostile programs running** (every 5 minutes): crypto miners, reverse shells, programs started
   from /tmp or whose file was deleted (the process scan's signs).
 
@@ -39,7 +40,7 @@ import requests
 
 import sentrai_paths  # noqa: E402
 from app import procscan, signatures, threatscan  # noqa: E402
-from agent import quarantine  # noqa: E402
+from agent import baits, quarantine  # noqa: E402
 
 EVERY_S = 30.0
 PROCS_EVERY_S = 300.0
@@ -277,6 +278,17 @@ class FileWatch:
             quarantine._store(f, known)
         return out
 
+    def check_baits(self) -> list[dict[str, Any]]:
+        """The bait file of old logins (baits.py, planted from the panel) changed or deleted."""
+        out = []
+        for p, what in baits.check(self.data_dir):
+            out.append(self._finding(p, "bait-touched", "decoy", "critical",
+                                     f"the decoy file of fake old logins {what}: someone is going through this "
+                                     f"machine's files. Check who is signed in and what else changed",
+                                     sha256=hashlib.sha256(f"{p}|{what}|{self.clock():.0f}".encode()).hexdigest(),
+                                     real=False))
+        return out
+
     # ------------------------------------------------------------ important files
     def _important_now(self) -> dict[str, dict[str, Any]]:
         """path -> {"h": fingerprint, "s": severity, "w": what it is}."""
@@ -357,7 +369,8 @@ class FileWatch:
     # ------------------------------------------------------------ one look
     def tick(self) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
-        for step in (self.check_decoys, self.check_folders, self.check_important, self.check_processes):
+        for step in (self.check_decoys, self.check_baits, self.check_folders, self.check_important,
+                     self.check_processes):
             try:
                 out += step()
             except Exception as e:  # noqa: BLE001  (one failing check must not stop the others)

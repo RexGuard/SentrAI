@@ -201,6 +201,8 @@ ENTRIES: dict[str, Entry] = {e.key: e for e in (
           "ThreatWatch", "SENTRAI_QUARANTINE", kind="dir", old=("part:quarantine", "mvp:core/data/quarantine")),
     Entry("core.signatures", "core", "threats/signatures.json", "the shared list of known-bad file fingerprints "
           "every machine checks against", "ThreatWatch", optional=True),
+    Entry("core.decoys", "core", "threats/decoys.json", "decoy accounts and secrets planted in bait files on each "
+          "machine (or added by hand); any use of one is a tripwire", "ThreatWatch", optional=True),
     Entry("core.backups", "core", "backups", "backup archives and their manifests", "BackupWatch",
           "SENTRAI_BACKUP_DIR", kind="dir"),
     Entry("core.restores", "core", "restores", "folders a backup was restored into", "BackupWatch", kind="dir",

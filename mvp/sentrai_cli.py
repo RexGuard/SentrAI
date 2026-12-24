@@ -19,6 +19,7 @@ On the panel (installed as /usr/local/bin/sentrai, runs as the service account):
                       | update HOST FINDING | undo HOST UPDATE | cancel JOB
                       | threats HOST | quarantine HOST FINDING | restore HOST QUARANTINE_ID
     sudo sentrai signatures list | add HASH... [--name N] | import FILE | remove HASH... | remove --source S
+    sudo sentrai decoys list | plant HOST | remove HOST | add --account NAME|--secret TEXT [--note N] | forget ID...
     sudo sentrai deps show | scan
     sudo sentrai backups list | now | copies | key | unlock HOST BACKUP_ID
     sudo sentrai incidents list [--all] | show ID | approve ID... | reject ID... --why W | rollback ID... | keep ID...
@@ -505,6 +506,45 @@ def cmd_signatures(call: Call, a: argparse.Namespace) -> Any:
         return out if a.json else f"Removed {out.get('removed')} fingerprint(s). Machines pick up the change within 30 minutes."
     return out if a.json else (f"Added {out.get('added')} ({out.get('known')} already known, {out.get('refused')} not "
                                f"fingerprints); the list has {out.get('count')}. Machines pick it up within 30 minutes.")
+
+
+def cmd_decoys(call: Call, a: argparse.Namespace) -> Any:
+    """Bait logins and secrets nobody real uses: planted in a file on each machine, or added by hand."""
+    op = operator_name()
+    if a.action == "list":
+        out = call("GET", "/decoys")
+        if a.json:
+            return out
+        rows = [[m["host"], ", ".join(m["users"]), ", ".join(m["secrets"]), ", ".join(m["files"]), m.get("planted_at") or ""]
+                for m in out.get("machines") or []]
+        hand = [[m["id"], m["kind"], m["value"], m.get("note") or "", m.get("added_at") or ""] for m in out.get("manual") or []]
+        if not rows and not hand:
+            return "No decoys yet. Plant some with: sentrai decoys plant HOST"
+        text = table(rows, ["Machine", "Decoy accounts", "Secrets", "Bait file", "Planted"]) if rows else "No machine has decoys yet."
+        if hand:
+            text += "\n\nAdded by hand:\n" + table(hand, ["Id", "Kind", "Decoy", "Where", "Added"])
+        return text + f"\n\nWatching every log line for {out.get('watching', 0)} decoy(s)."
+    if a.action in ("plant", "remove"):
+        if len(a.items) != 1:
+            raise CliError(f"which machine? sentrai decoys {a.action} HOST")
+        host = a.items[0]
+        out = call("POST", "/fleet/jobs", {"host": host, "kind": f"decoys_{a.action}", "operator": op})
+        if a.json:
+            return out
+        what = "write its bait file of fake old logins" if a.action == "plant" else "delete its bait file"
+        return (f"Asked {host} to {what} ({out.get('id')}). Its agent picks this up within about 15 seconds; "
+                f"then: sentrai decoys list")
+    if a.action == "add":
+        if bool(a.account) == bool(a.secret):
+            raise CliError("give one: sentrai decoys add --account NAME | --secret TEXT [--note WHERE]")
+        kind, value = ("account", a.account) if a.account else ("secret", a.secret)
+        out = call("POST", "/decoys", {"kind": kind, "value": value, "note": a.note or "", "operator": op})
+        return out if a.json else f"Watching every log line for the decoy {kind} {out.get('value')} ({out.get('id')})."
+    # forget
+    if not a.items:
+        raise CliError("which ones? sentrai decoys forget ID... (ids from sentrai decoys list)")
+    out = call("POST", "/decoys/remove", {"ids": a.items, "operator": op})
+    return out if a.json else f"Stopped watching for {out.get('removed')} decoy(s) added by hand."
 
 
 def cmd_websites(call: Call, a: argparse.Namespace) -> Any:
@@ -1071,6 +1111,12 @@ def parser() -> argparse.ArgumentParser:
     sg.add_argument("items", nargs="*", help="add/remove: fingerprints · import: the list file")
     sg.add_argument("--name", help="add: what they are · import: the list's name (default: the file name)")
     sg.add_argument("--source", help="remove: every fingerprint from this source (import:FILE)")
+    dc = add("decoys", cmd_decoys, "bait logins and secrets on each machine; any use of one raises an alarm")
+    dc.add_argument("action", choices=["list", "plant", "remove", "add", "forget"])
+    dc.add_argument("items", nargs="*", help="plant/remove: the machine · forget: ids of decoys added by hand")
+    dc.add_argument("--account", help="add: a decoy account name you planted somewhere yourself")
+    dc.add_argument("--secret", help="add: a decoy key, token or link part you planted somewhere yourself")
+    dc.add_argument("--note", help="add: where you planted it (shown in the alert)")
     d = add("deps", cmd_deps, "this panel machine's package check")
     d.add_argument("action", choices=["show", "scan"])
     bk = add("backups", cmd_backups, "this panel's backups and their copies on other machines")
