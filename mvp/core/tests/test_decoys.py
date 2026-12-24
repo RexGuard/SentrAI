@@ -1,6 +1,8 @@
 """Decoys on real machines (decoys.py): bait accounts and secrets planted by an agent, or added by hand.
 Any use of one, in any line from any machine, is a tripwire."""
 
+import os
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -126,4 +128,5 @@ def test_store_survives_a_restart(tmp_path):
     d.record_plant("node-a", KIT, "erick")
     again = decoys_mod.Decoys(tmp_path / "decoys.json")
     assert again.hit("Invalid user db_migrate17 from 1.2.3.4")[:3] == ("account", "db_migrate17", "node-a")
-    assert (tmp_path / "decoys.json").stat().st_mode & 0o077 == 0
+    if os.name != "nt":  # Windows has no POSIX file modes
+        assert (tmp_path / "decoys.json").stat().st_mode & 0o077 == 0
